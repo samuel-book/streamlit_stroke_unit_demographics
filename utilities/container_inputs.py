@@ -14,23 +14,35 @@ from math import log10, floor
 # import stroke_maps.load_data
 
 
-def select_region(df_region_lookup):
+def select_region(df_region_lookup, ind=1, include_lsoa=True, select_label=''):
     # Pick the region type to plot:
     regions_to_use = ['ambulance_service', 'closest_ivt_unit',
                       'closest_mt_unit', 'closest_mt_transfer', 'icb_lhb',
-                      'isdn', 'LSOA']
+                      'isdn']
+    if include_lsoa:
+        regions_to_use.append('LSOA')
+    else:
+        pass
     m = df_region_lookup['collated_name'].isin(regions_to_use)
     region_options = df_region_lookup.loc[m, 'display_name'].tolist()
+    if include_lsoa:
+        pass
+    else:
+        region_options = ['None'] + region_options
     # User selection:
     region_type_str = st.selectbox(
-        'Group data at this level',
+        select_label,
         region_options,
-        index=1  # index of default option
+        index=ind  # index of default option
         )
     # Convert display name to collated data name:
-    m = df_region_lookup['display_name'] == region_type_str
-    region_coll = df_region_lookup.loc[m, 'collated_name'].values[0]
-    region_outline = df_region_lookup.loc[m, 'outline_name'].values[0]
+    if region_type_str in df_region_lookup['display_name'].tolist():
+        m = df_region_lookup['display_name'] == region_type_str
+        region_coll = df_region_lookup.loc[m, 'collated_name'].values[0]
+        region_outline = df_region_lookup.loc[m, 'outline_name'].values[0]
+    else:
+        region_coll = None
+        region_outline = None
     return (region_type_str, region_coll, region_outline)
 
 

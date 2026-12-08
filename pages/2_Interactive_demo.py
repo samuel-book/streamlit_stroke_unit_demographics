@@ -51,8 +51,9 @@ with st.expander('Full data table'):
 df_region_lookup = load_region_lookup()
 with container_region_select:
     st.markdown('### Data selection')
+    select_label = 'Group data at this level'
     region_display_name, region_collated_name, region_outline_name = (
-        inputs.select_region(df_region_lookup))
+        inputs.select_region(df_region_lookup, select_label=select_label))
 
 # Which columns are available in this region's demographics data?
 cols_selectable = load_data_columns(region_collated_name)
@@ -129,22 +130,26 @@ with container_map2_hist_setup:
 # Name of the column in the geojson that labels the shapes:
 with container_region_outline_setup:
     st.markdown('### Outlines')
-    outline_name = st.selectbox(
-        'Region outlines to draw on maps',
-        ['None',
-         'Ambulance service',
-         'Closest IVT unit',
-         'Closest MT unit',
-         'Closest MT transfer',
-         'ICB (England) & LHB (Wales)',
-         'ISDN',
-         # 'LAD',
-        ]
-    )
+    # outline_name = st.selectbox(
+    #     'Region outlines to draw on maps',
+    #     ['None',
+    #      'Ambulance service',
+    #      'Closest IVT unit',
+    #      'Closest MT unit',
+    #      'Closest MT transfer',
+    #      'ICB (England) & LHB (Wales)',
+    #      'ISDN',
+    #      # 'LAD',
+    #     ]
+    # )
+
+    select_label = 'Region outlines to draw on maps'
+    outline_display_name, outline_collated_name, outline_outline_name = (
+        inputs.select_region(df_region_lookup, select_label=select_label,
+                             ind=0, include_lsoa=False))
 
 
-# --- Load geometry ---
-
+# --- Set up geometry for maps ---
 # Regions use polygons and LSOA use a heatmap.
 if region_collated_name != 'LSOA':
     # Regions.
@@ -183,7 +188,21 @@ else:
     img2 = plot_maps.make_heatmap_image(arr2, grid_dict, vmin_map2, vmax_map2)
     # Make a new figure with a map object and overlay the heatmap image.
 
-# --- Draw maps: ---
+# Region outlines:
+if outline_display_name == 'None':
+    # Don't show any outlines.
+    feature_collection_outlines = None
+    list_of_outlines = None
+else:
+    # Load in the region outlines geometry.
+    feature_collection_outlines = load_region_outlines(outline_outline_name)
+    # Make a list of the region names present in the geometry...
+    for i, d in enumerate(feature_collection_outlines['features']):
+        region_name = d['properties']['label']
+        d['id'] = region_name
+
+
+# --- Draw maps ---
 # Setup of background map always the same.
 # Use different kwargs to do either polygon choropleth for regions
 # or grid heatmap for LSOA.
@@ -204,7 +223,9 @@ if map_type == 'boundaries':
         title=region_display_name,
         colorbar_title1=col1,
         colorbar_title2=col2,
-        subplot_titles=[col1, col2]
+        subplot_titles=[col1, col2],
+        outline_name=outline_display_name,
+        fc_outlines=feature_collection_outlines,
         )
 else:
     # LSOA heatmaps.
@@ -222,5 +243,7 @@ else:
         title=region_display_name,
         colorbar_title1=col1,
         colorbar_title2=col2,
-        subplot_titles=[col1, col2]
+        subplot_titles=[col1, col2],
+        outline_name=outline_display_name,
+        fc_outlines=feature_collection_outlines,
         )

@@ -604,6 +604,8 @@ def plot_two_maps(
         colorbar_title1=None,
         colorbar_title2=None,
         subplot_titles=None,
+        outline_name='None',
+        fc_outlines=None,
         ):
     """
 
@@ -640,6 +642,11 @@ def plot_two_maps(
                      colorbar_dict, col=1, row=1)
         plot_heatmap(fig, img2, grid_bounds, vmin_map2, vmax_map2,
                      colorbar_dict2, col=2, row=1)
+
+    if outline_name == 'None':
+        pass
+    else:
+        plot_outlines(fig, fc_outlines, row='all', col='all')
 
     # Update zoom settings:
     style = 'streets'
@@ -684,9 +691,33 @@ def plot_boundaries(
         z=region_values,
         zmin=vmin,
         zmax=vmax,
-        below='road_service_case',
+        below='road_trunk_case_noramp',
         colorbar=d,
     ), row=row, col=col)
+
+
+def plot_outlines(
+        fig,
+        fc,
+        row='all',
+        col='all',
+        ):
+    # Overlay outlines:
+    fillcolour = '#00000000'
+    for i, feat in enumerate(fc['features']):
+        region = feat['properties']['label']
+        fig.add_trace(go.Choroplethmap(
+            geojson=feat,
+            locations=[region],
+            colorscale=[[0, fillcolour], [1, fillcolour]],
+            marker_line_color='black',
+            marker_line_width=4.0,
+            z=[1],  # junk data
+            showscale=False,  # don't show colour bar
+            name=region,
+            hoverinfo='skip',
+            below='watername_ocean',
+        ), row=row, col=col)
 
 
 def make_heatmap_image(arr_values, transform_dict, vmin=None, vmax=None):
@@ -747,7 +778,7 @@ def plot_heatmap(
     ]
     # Add the heatmap image:
     d = dict(
-        below='road_service_case',
+        below='road_trunk_case_noramp',
         source=img,
         sourcetype="image",
         coordinates=image_bounds_latlong
