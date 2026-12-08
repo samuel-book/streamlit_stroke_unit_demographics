@@ -10,6 +10,9 @@ import base64, io  # for converting heatmap to image
 import plotly.graph_objs as go
 from plotly.subplots import make_subplots
 import plotly.io as pio
+# Make sure this is set otherwise images saved from streamlit
+# will be black only:
+pio.templates.default = 'plotly'
 
 
 from utilities.maps import convert_shapely_polys_into_xy
@@ -597,7 +600,10 @@ def plot_two_maps(
         vmax_map2=None,
         cmap_name_map1=None,
         cmap_name_map2=None,
-        title=None
+        title=None,
+        colorbar_title1=None,
+        colorbar_title2=None,
+        subplot_titles=None,
         ):
     """
 
@@ -608,42 +614,48 @@ def plot_two_maps(
         rows=1, cols=2,
         horizontal_spacing=0.0,
         shared_xaxes=True, shared_yaxes=True,
-        # subplot_titles=subplot_titles
+        subplot_titles=subplot_titles,
         specs=[[{'type': 'map'}, {'type': 'map'}]],
         )
 
+    # Set up colour bar locations:
+    colorbar_dict = {'orientation': 'h', 'x': 0.0, 'y': -0.18, 'len': 0.5,
+                     'xanchor': 'left', 'title_side': 'bottom',
+                     'title': colorbar_title1}
+    colorbar_dict2 = {'orientation': 'h', 'x': 1.0, 'y': -0.18, 'len': 0.5,
+                      'xanchor': 'right', 'title_side': 'bottom',
+                      'title': colorbar_title2}
+
     if map_type == 'boundaries':
         plot_boundaries(fig, fc, list_of_regions, list_of_values1,
-                        vmin_map1, vmax_map1, col=1)
+                        vmin_map1, vmax_map1, colorbar_dict, col=1)
         plot_boundaries(fig, fc, list_of_regions, list_of_values2,
-                        vmin_map2, vmax_map2, col=2)
+                        vmin_map2, vmax_map2, colorbar_dict2, col=2)
     else:
         # Empty background map:
         fig.add_trace(go.Scattermap(), col=1, row=1)
         fig.add_trace(go.Scattermap(), col=2, row=1)
         # # LSOA data:
-        plot_heatmap(fig, img1, grid_bounds, vmin_map1, vmax_map1, col=1, row=1)
-        plot_heatmap(fig, img2, grid_bounds, vmin_map2, vmax_map2, col=2, row=1)
+        plot_heatmap(fig, img1, grid_bounds, vmin_map1, vmax_map1,
+                     colorbar_dict, col=1, row=1)
+        plot_heatmap(fig, img2, grid_bounds, vmin_map2, vmax_map2,
+                     colorbar_dict2, col=2, row=1)
 
     # Update zoom settings:
     style = 'streets'
     bounds_dict = {"west": -10, "east": 5, "south": 49, "north": 57}
     cent = {"lat": 55, "lon": -2}
-    fig.update_layout(
-        map_style=style,
-        map_center=cent,
-        map_bounds=bounds_dict,
-        map2_style=style,
-        map2_center=cent,
-        map2_bounds=bounds_dict,
-    )
+    fig.update_layout(map_style=style, map2_style=style,
+                      map_center=cent, map2_center=cent,
+                      map_bounds=bounds_dict, map2_bounds=bounds_dict)
 
     fig.update_layout(
         title_text=title,
-        height=700, margin_t=40, margin_b=0,
+        height=700, margin_t=60, margin_b=0,
         # Disable clicking legend to remove trace:
         legend_itemclick=False, legend_itemdoubleclick=False
         )
+
     plotly_config = get_plotly_config()
 
     # Write to streamlit:
@@ -661,8 +673,9 @@ def plot_boundaries(
         region_values,
         vmin,
         vmax,
+        d=None,
         row='all',
-        col='all'
+        col='all',
         ):
     # Overlay outlines:
     fig.add_trace(go.Choroplethmap(
@@ -672,6 +685,7 @@ def plot_boundaries(
         zmin=vmin,
         zmax=vmax,
         below='road_service_case',
+        colorbar=d,
     ), row=row, col=col)
 
 
@@ -705,9 +719,6 @@ def make_heatmap_image(arr_values, transform_dict, vmin=None, vmax=None):
     # Remove background gridlines:
     fig.update_xaxes(showgrid=False, zeroline=False)
     fig.update_yaxes(showgrid=False, zeroline=False)
-    # Make sure this is set otherwise images saved from streamlit
-    # will be black only:
-    pio.templates.default = 'plotly'
     # Convert this plotly figure into an image:
     # Upscale the image resolution to prevent blurriness on reload.
     b = io.BytesIO(fig.to_image(format="png", scale=5))
@@ -723,6 +734,7 @@ def plot_heatmap(
         grid_bounds,
         vmin,
         vmax,
+        colorbar_dict=None,
         col=None,
         row=None,
         ):
@@ -762,7 +774,7 @@ def plot_heatmap(
         zmin=vmin,
         zmax=vmax,
         hoverinfo='skip',
-        colorbar=dict(title={'text': 'Dummy data'}),
+        colorbar=colorbar_dict,
     ), col=col, row=row)
 
 

@@ -201,7 +201,10 @@ if map_type == 'boundaries':
         vmax_map2=vmax_map2,
         cmap_name_map1=cmap_name_map1,
         cmap_name_map2=cmap_name_map2,
-        title=region_display_name
+        title=region_display_name,
+        colorbar_title1=col1,
+        colorbar_title2=col2,
+        subplot_titles=[col1, col2]
         )
 else:
     # LSOA heatmaps.
@@ -216,5 +219,8 @@ else:
         vmax_map2=vmax_map2,
         cmap_name_map1=cmap_name_map1,
         cmap_name_map2=cmap_name_map2,
-        title=region_display_name
+        title=region_display_name,
+        colorbar_title1=col1,
+        colorbar_title2=col2,
+        subplot_titles=[col1, col2]
         )
