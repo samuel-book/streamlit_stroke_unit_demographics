@@ -11,6 +11,8 @@ from utilities.fixed_params import page_setup
 import utilities.container_inputs as inputs
 import utilities.plot_maps as plot_maps
 from utilities.inputs import load_region_lookup, load_data_columns, load_data_demographics, load_data_units, load_region_outlines, load_grid_df, load_grid_dict, load_grid_bounds
+from utilities.plot_scatter import scatter_fields
+
 
 # ###########################
 # ##### START OF SCRIPT #####
@@ -246,4 +248,80 @@ else:
         subplot_titles=[col1, col2],
         outline_name=outline_display_name,
         fc_outlines=feature_collection_outlines,
+        )
+
+
+# ----- Scatter -----
+with container_scatter:
+    st.markdown('## Relation between two features')
+    st.markdown('Compare the variation of two features across regions.')
+
+    cols_selectable = list(df_demog.columns)
+    cols_to_remove = [
+        'stroke_team', 'ssnap_name', 'closest_ivt_unit',
+        'closest_mt_transfer', 'closest_mt_unit'
+        ]
+    cols_selectable = [c for c in cols_selectable if c not in cols_to_remove]
+
+    cols_scatter_inputs = st.columns(3)
+    # Pick features to scatter:
+    with cols_scatter_inputs[0]:
+        x_feature_name, x_feature_display_name = inputs.select_columns(
+            cols_selectable,
+            label='Feature for x-axis',
+            default_column=col1_default
+            )
+    with cols_scatter_inputs[1]:
+        y_feature_name, y_feature_display_name = inputs.select_columns(
+            cols_selectable,
+            label='Feature for y-axis',
+            default_column=col2_default
+            )
+    with cols_scatter_inputs[2]:
+        c_feature_name, c_feature_display_name = inputs.select_columns(
+            [' None'] + cols_selectable,
+            label='Feature for colour',
+            default_column=''  # defaults to first in list.
+            )
+
+    with st.expander('Statistics'):
+        cols_scatter_stats = st.columns(3)
+
+    # ----- Statistics -----
+    # Find means, std etc.:
+    def calculate_stats(vals):
+        s = {}
+        s['mean'] = vals.mean()
+        s['std'] = vals.std()
+        s['q1'] = vals.quantile(0.25)
+        s['median'] = vals.median()
+        s['q3'] = vals.quantile(0.75)
+
+        if int(s['median']) == s['median']:
+            s['mean'] = int(round(s['mean'], 0))
+            s['std'] = int(round(s['std'], 0))
+        return s
+
+    stats_dict_x = calculate_stats(df_demog[x_feature_name])
+    stats_dict_y = calculate_stats(df_demog[y_feature_name])
+
+    with cols_scatter_stats[0]:
+        st.write(pd.Series(stats_dict_x, name=x_feature_display_name))
+    with cols_scatter_stats[1]:
+        st.write(pd.Series(stats_dict_y, name=y_feature_display_name))
+    with cols_scatter_stats[2]:
+        if c_feature_display_name != ' None':
+            stats_dict_c = calculate_stats(df_demog[c_feature_name])
+            st.write(pd.Series(stats_dict_c, name=c_feature_display_name))
+
+    scatter_fields(
+        x_feature_name,
+        y_feature_name,
+        c_feature_name,
+        df_demog,
+        [],  # stroke_teams_selected_without_year,
+        {},  # team_colours_dict,
+        x_feature_display_name,
+        y_feature_display_name,
+        c_feature_display_name
         )
