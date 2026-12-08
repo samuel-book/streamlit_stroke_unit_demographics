@@ -11,7 +11,27 @@ import cmasher as cmr  # for additional colour maps
 # from plotly.express.colors import named_colorscales
 from math import log10, floor
 
-import stroke_maps.load_data
+# import stroke_maps.load_data
+
+
+def select_region(df_region_lookup):
+    # Pick the region type to plot:
+    regions_to_use = ['ambulance_service', 'closest_ivt_unit',
+                      'closest_mt_unit', 'closest_mt_transfer', 'icb_lhb',
+                      'isdn', 'LSOA']
+    m = df_region_lookup['collated_name'].isin(regions_to_use)
+    region_options = df_region_lookup.loc[m, 'display_name'].tolist()
+    # User selection:
+    region_type_str = st.selectbox(
+        'Group data at this level',
+        region_options,
+        index=1  # index of default option
+        )
+    # Convert display name to collated data name:
+    m = df_region_lookup['display_name'] == region_type_str
+    region_coll = df_region_lookup.loc[m, 'collated_name'].values[0]
+    region_outline = df_region_lookup.loc[m, 'outline_name'].values[0]
+    return (region_type_str, region_coll, region_outline)
 
 
 def select_stroke_unit_services(use_msu=True):
@@ -32,7 +52,7 @@ def select_stroke_unit_services(use_msu=True):
 
 def import_stroke_unit_services(use_msu=True):
     # Set up stroke unit services (IVT, MT, MSU).
-    df_unit_services = stroke_maps.load_data.stroke_unit_region_lookup()
+    df_unit_services = stroke_maps.load_data.stroke_unit_region_lookup()  # remove stroke_maps!!
     # Remove Wales:
     df_unit_services = df_unit_services.loc[df_unit_services['region_type'] != 'LHB'].copy()
     df_unit_services_full = df_unit_services.copy()
@@ -264,14 +284,15 @@ def make_colourbar_display_string(cmap_name, char_line='█', n_lines=20):
     return line_str
 
 
-def select_colour_maps(cmap_names):
+def select_cmap(cmap_names, key='map1'):
     cmap_displays = [
-        make_colourbar_display_string(cmap_name, char_line='█', n_lines=15)
+        make_colourbar_display_string(
+            cmap_name, char_line='█', n_lines=15)
         for cmap_name in cmap_names
-        ]
+    ]
 
     try:
-        cmap_name = st.session_state['cmap_name']
+        cmap_name = st.session_state[f'cmap_name_{key}']
     except KeyError:
         cmap_name = cmap_names[0]
     cmap_ind = cmap_names.index(cmap_name)
@@ -281,10 +302,63 @@ def select_colour_maps(cmap_names):
         cmap_names,
         captions=cmap_displays,
         index=cmap_ind,
-        # key='cmap_name'
+        key=f'cmap_name_{key}'
     )
-
+    flip = st.checkbox('Reverse colour scale', key=f'flip_{key}')
+    if flip:
+        cmap_name += '_r'
+    if cmap_name.endswith('_r_r'):
+        # Remove the double reverse reverse.
+        cmap_name = cmap_name[:-4]
     return cmap_name
+
+
+def make_colourbar_display_string(cmap_name, char_line='█', n_lines=20):
+    try:
+        # Matplotlib colourmap:
+        cmap = plt.get_cmap(cmap_name)
+    except ValueError:
+        # CMasher colourmap:
+        cmap = plt.get_cmap(f'cmr.{cmap_name}')
+
+    # Get colours:
+    colours = cmap(np.linspace(0.0, 1.0, n_lines))
+    # Convert tuples to strings:
+    colours = (colours * 255).astype(int)
+    # Drop the alpha or the colour won't be right!
+    colours = ['#%02x%02x%02x' % tuple(c[:-1]) for c in colours]
+
+    line_str = '$'
+    for c in colours:
+        # s = f"<font color='{c}'>{char_line}</font>"
+        s = '\\textcolor{' + f'{c}' + '}{' + f'{char_line}' + '}'
+        line_str += s
+    line_str += '$'
+    return line_str
+
+
+def select_colour_lims(data_vmin, data_vmax, key='map1'):
+    cols = st.columns(2)
+    with cols[0]:
+        vmin = st.number_input('Minimum', value=data_vmin, key=f'vmin_{key}')
+    with cols[1]:
+        vmax = st.number_input('Maximum', value=data_vmax, key=f'vmax_{key}')
+    return vmin, vmax
+
+
+def select_histogram_steps(hist_dict, key='map1'):
+    cols = st.columns(3)
+    with cols[0]:
+        vmin = st.number_input('Minimum', value=hist_dict['vmin'],
+                               key=f'hist_vmin_{key}')
+    with cols[2]:
+        vmax = st.number_input('Maximum', value=hist_dict['vmax'],
+                               key=f'hist_vmax_{key}')
+    with cols[1]:
+        step_size = st.number_input('Step size',
+                                    value=hist_dict['step_size'],
+                                    key=f'hist_step_{key}')
+    return vmin, vmax, step_size
 
 
 def lookup_colour_scale(col, values):
@@ -342,12 +416,9 @@ def select_columns(
 
     # Find where these are in the lists of available columns:
     try:
-        if default_column in list(cols_prettier_dict.keys()):
-            default_column = cols_prettier_dict[default_column]
-        else:
-            pass
+        default_column = cols_prettier_dict[default_column]
         col1_default_ind = cols_selectable.index(default_column)
-    except ValueError:
+    except KeyError:
         # That column isn't in the list.
         col1_default_ind = 0
 

@@ -4,16 +4,20 @@ Functions for making plotly maps for Streamlit.
 import streamlit as st
 import numpy as np
 import os
-import geopandas
+# import geopandas
+import base64, io  # for converting heatmap to image
 
 import plotly.graph_objs as go
 from plotly.subplots import make_subplots
+import plotly.io as pio
+
+
 from utilities.maps import convert_shapely_polys_into_xy
 
 # from stroke_maps.utils import find_multiindex_column_names
 # from stroke_maps.geo import _load_geometry_stroke_units, check_scenario_level
 # from stroke_maps.catchment import Catchment
-import stroke_maps.load_data
+# import stroke_maps.load_data
 
 
 def create_stroke_team_markers(df_units=None):
@@ -576,6 +580,214 @@ def plotly_many_maps(
         use_container_width=True,
         config=plotly_config
         )
+
+
+def plot_two_maps(
+        map_type='boundaries',
+        img1=None,
+        img2=None,
+        grid_bounds=None,
+        fc=None,
+        list_of_regions=None,
+        list_of_values1=None,
+        list_of_values2=None,
+        vmin_map1=None,
+        vmax_map1=None,
+        vmin_map2=None,
+        vmax_map2=None,
+        cmap_name_map1=None,
+        cmap_name_map2=None,
+        title=None
+        ):
+    """
+
+    Note as of December 2026, no shared zoom setting available for
+    map subplots. See https://community.plotly.com/t/mapbox-subplots-matching-axes/47525
+    """
+    fig = make_subplots(
+        rows=1, cols=2,
+        horizontal_spacing=0.0,
+        shared_xaxes=True, shared_yaxes=True,
+        # subplot_titles=subplot_titles
+        specs=[[{'type': 'map'}, {'type': 'map'}]],
+        )
+
+    if map_type == 'boundaries':
+        plot_boundaries(fig, fc, list_of_regions, list_of_values1,
+                        vmin_map1, vmax_map1, col=1)
+        plot_boundaries(fig, fc, list_of_regions, list_of_values2,
+                        vmin_map2, vmax_map2, col=2)
+    else:
+        # Empty background map:
+        fig.add_trace(go.Scattermap(), col=1, row=1)
+        fig.add_trace(go.Scattermap(), col=2, row=1)
+        # # LSOA data:
+        plot_heatmap(fig, img1, grid_bounds, vmin_map1, vmax_map1, col=1, row=1)
+        plot_heatmap(fig, img2, grid_bounds, vmin_map2, vmax_map2, col=2, row=1)
+
+    # Update zoom settings:
+    style = 'streets'
+    bounds_dict = {"west": -10, "east": 5, "south": 49, "north": 57}
+    cent = {"lat": 55, "lon": -2}
+    fig.update_layout(
+        map_style=style,
+        map_center=cent,
+        map_bounds=bounds_dict,
+        map2_style=style,
+        map2_center=cent,
+        map2_bounds=bounds_dict,
+    )
+
+    fig.update_layout(
+        title_text=title,
+        height=700, margin_t=40, margin_b=0,
+        # Disable clicking legend to remove trace:
+        legend_itemclick=False, legend_itemdoubleclick=False
+        )
+    plotly_config = get_plotly_config()
+
+    # Write to streamlit:
+    st.plotly_chart(
+        fig,
+        use_container_width=True,
+        config=plotly_config
+        )
+
+
+def plot_boundaries(
+        fig,
+        fc,
+        region_names,
+        region_values,
+        vmin,
+        vmax,
+        row='all',
+        col='all'
+        ):
+    # Overlay outlines:
+    fig.add_trace(go.Choroplethmap(
+        geojson=fc,
+        locations=region_names,
+        z=region_values,
+        zmin=vmin,
+        zmax=vmax,
+        below='road_service_case',
+    ), row=row, col=col)
+
+
+def make_heatmap_image(arr_values, transform_dict, vmin=None, vmax=None):
+    fig = go.Figure()
+
+    # Draw the grid image:
+    fig.add_trace(go.Heatmap(
+        z=arr_values,
+        transpose=False,
+        x0=transform_dict['xmin'],
+        dx=transform_dict['cell_width'],
+        y0=transform_dict['ymin'],
+        dy=transform_dict['cell_height'],
+        zmin=vmin,
+        zmax=vmax,
+        showscale=False,
+        # colorscale=colour_scale,
+        # hoverinfo='skip',
+    ))
+    fig.update_layout(
+        width=transform_dict['n_cols'],
+        height=transform_dict['n_rows'],
+        xaxis_showticklabels=False,
+        yaxis_showticklabels=False,
+        margin=dict(t=0, r=0, b=0, l=0),  # Very important to set margins=0!!!!
+        # Set background to transparent:
+        paper_bgcolor='rgba(0,0,0,0)',
+        plot_bgcolor='rgba(0,0,0,0)',
+    )
+    # Remove background gridlines:
+    fig.update_xaxes(showgrid=False, zeroline=False)
+    fig.update_yaxes(showgrid=False, zeroline=False)
+    # Make sure this is set otherwise images saved from streamlit
+    # will be black only:
+    pio.templates.default = 'plotly'
+    # Convert this plotly figure into an image:
+    # Upscale the image resolution to prevent blurriness on reload.
+    b = io.BytesIO(fig.to_image(format="png", scale=5))
+    b64 = base64.b64encode(b.getvalue())
+    imgsource = "data:image/png;base64," + b64.decode("utf-8")
+    # Don't show the fig.
+    return imgsource
+
+
+def plot_heatmap(
+        fig,
+        img,
+        grid_bounds,
+        vmin,
+        vmax,
+        col=None,
+        row=None,
+        ):
+    # Setup for adding the heatmap image:
+    image_bounds_latlong = [
+        [grid_bounds[0], grid_bounds[3]],  # xmin, ymax
+        [grid_bounds[2], grid_bounds[3]],  # xmax, ymax
+        [grid_bounds[2], grid_bounds[1]],  # xmax, ymin
+        [grid_bounds[0], grid_bounds[1]],  # xmin, ymin
+    ]
+    # Add the heatmap image:
+    d = dict(
+        below='road_service_case',
+        source=img,
+        sourcetype="image",
+        coordinates=image_bounds_latlong
+    )
+    if col == 1:
+        fig.update_layout(
+            map_layers=[d],
+            # map_domain={'column': col, 'row': row}
+        )
+    else:
+        fig.update_layout(
+            map2_layers=[d],
+            # map_domain={'column': col, 'row': row}
+        )
+
+    # Add a fake trace to get a colour bar:
+    gj_dummy = {"geometry": {"coordinates": [], "type": "Polygon"},
+                "id": "Dummy", "properties": {"label": "Dummy"},
+                "type": "Feature"}
+    fig.add_trace(go.Choroplethmap(
+        geojson=gj_dummy,
+        locations=['Dummy'],
+        z=[0],
+        zmin=vmin,
+        zmax=vmax,
+        hoverinfo='skip',
+        colorbar=dict(title={'text': 'Dummy data'}),
+    ), col=col, row=row)
+
+
+def get_plotly_config():
+    # Options for the mode bar.
+    # (which doesn't appear on touch devices.)
+    plotly_config = {
+        # Mode bar always visible:
+        # 'displayModeBar': True,
+        # Plotly logo in the mode bar:
+        'displaylogo': False,
+        # Remove the following from the mode bar:
+        'modeBarButtonsToRemove': [
+            # 'zoom',
+            # 'pan',
+            'select',
+            # 'zoomIn',
+            # 'zoomOut',
+            'autoScale',
+            'lasso2d'
+            ],
+        # Options when the image is saved:
+        'toImageButtonOptions': {'height': None, 'width': None},
+        }
+    return plotly_config
 
 
 def plot_hists(
