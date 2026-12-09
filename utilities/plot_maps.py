@@ -1032,7 +1032,7 @@ def make_colour_list(
     return colour_list
 
 
-def plot_hists(
+def plot_hists_old(
         df_demog, col1, col2,
         colour_dict_map1, colour_dict_map2,
         subplot_titles=['', ''],
@@ -1163,6 +1163,160 @@ def plot_hists(
     fig.update_layout(xaxis_title=subplot_titles[0])
     fig.update_layout(yaxis_title='Number of regions')
     fig.update_layout(xaxis2_title=subplot_titles[1])
+    fig.update_layout(yaxis2_title='Number of regions')
+    # Axis ticks to match colourbar ticks:
+    fig.update_layout(xaxis=dict(
+        tickmode='array',
+        tickvals=[vmin_map1 - step_size_map1, *list(bins_map1),
+                  vmax_map1 + step_size_map1]
+        ))
+    fig.update_layout(xaxis2=dict(
+        tickmode='array',
+        tickvals=[vmin_map2 - step_size_map2, *list(bins_map2),
+                  vmax_map2 + step_size_map2]
+        ))
+    # Disable clicking legend to remove trace:
+    fig.update_layout(legend_itemclick=False)
+    fig.update_layout(legend_itemdoubleclick=False)
+
+    # Options for the mode bar.
+    # (which doesn't appear on touch devices.)
+    plotly_config = {
+        # Mode bar always visible:
+        # 'displayModeBar': True,
+        # Plotly logo in the mode bar:
+        'displaylogo': False,
+        # Remove the following from the mode bar:
+        'modeBarButtonsToRemove': [
+            # 'zoom',
+            # 'pan',
+            'select',
+            # 'zoomIn',
+            # 'zoomOut',
+            'autoScale',
+            'lasso2d'
+            ],
+        # Options when the image is saved:
+        'toImageButtonOptions': {'height': None, 'width': None},
+        }
+
+    # Write to streamlit:
+    st.plotly_chart(
+        fig,
+        use_container_width=True,
+        config=plotly_config
+        )
+
+
+def plot_hists(
+        df_demog, col1, col2, vmin_map1, vmax_map1,
+        step_size_map1, col1_pretty, vmin_map2,
+        vmax_map2, step_size_map2, col2_pretty
+        ):
+    # Calculate bin sizes:
+    hist_map1, bins_map1 = np.histogram(
+        df_demog[col1],
+        bins=np.arange(vmin_map1, vmax_map1+step_size_map1, step_size_map1)
+        )
+    hist_map2, bins_map2 = np.histogram(
+        df_demog[col2],
+        bins=np.arange(vmin_map2, vmax_map2+step_size_map2, step_size_map2)
+        )
+
+    # How many regions are below the first bin (under)
+    # and above the last bin (over)?
+    n_under_map1 = len(np.where(df_demog[col1] < vmin_map1)[0])
+    n_over_map1 = len(np.where(df_demog[col1] > vmax_map1)[0])
+    n_under_map2 = len(np.where(df_demog[col2] < vmin_map2)[0])
+    n_over_map2 = len(np.where(df_demog[col2] > vmax_map2)[0])
+
+    fig = make_subplots(
+        rows=1, cols=2,
+        # horizontal_spacing=0.0,
+        # subplot_titles=subplot_titles
+        )
+
+    for i in range(len(hist_map1)):
+        fig.add_trace(go.Bar(
+            x=[bins_map1[i] + 0.5*step_size_map1],
+            y=[hist_map1[i]],
+            name=col1,
+            width=step_size_map1,
+            marker=dict(color='grey',
+                        line=dict(color='silver', width=1)),
+            showlegend=False,
+            hoverinfo='y'
+        ), row=1, col=1)
+
+    for i in range(len(hist_map2)):
+        fig.add_trace(go.Bar(
+            x=[bins_map2[i] + 0.5*step_size_map2],
+            y=[hist_map2[i]],
+            name=col2,
+            width=step_size_map2,
+            marker=dict(color='grey',
+                        line=dict(color='silver', width=1)),
+            showlegend=False,
+            hoverinfo='y'
+        ), row=1, col=2)
+
+    # Add space either side to match the colourbar above:
+    fig.update_layout(xaxis_range=[
+        vmin_map1 - step_size_map1, vmax_map1 + step_size_map1
+        ])
+    fig.update_layout(xaxis2_range=[
+        vmin_map2 - step_size_map2, vmax_map2 + step_size_map2
+        ])
+
+    # Add annotations in the space.
+    fig.add_annotation(
+        x=np.mean([vmin_map1, vmin_map1 - step_size_map1]),
+        y=0.0,
+        text=f'+{n_under_map1}<br>regions',
+        yshift=10,
+        showarrow=False,
+        bordercolor='grey',
+        row=1, col=1
+        )
+    fig.add_annotation(
+        x=np.mean([vmax_map1, vmax_map1 + step_size_map1]),
+        y=0.0,
+        text=f'+{n_over_map1}<br>regions',
+        yshift=10,
+        showarrow=False,
+        bordercolor='grey',
+        row=1, col=1
+        )
+    fig.add_annotation(
+        x=np.mean([vmin_map2, vmin_map2 - step_size_map2]),
+        y=0.0,
+        text=f'+{n_under_map2}<br>regions',
+        yshift=10,
+        showarrow=False,
+        bordercolor='grey',
+        row=1, col=2
+        )
+    fig.add_annotation(
+        x=np.mean([vmax_map2, vmax_map2 + step_size_map2]),
+        y=0.0,
+        text=f'+{n_over_map2}<br>regions',
+        yshift=10,
+        showarrow=False,
+        bordercolor='grey',
+        row=1, col=2
+        )
+
+    # Figure setup.
+    fig.update_layout(
+        # width=1200,
+        height=300,
+        margin_t=40,
+        margin_b=0
+        )
+    # Axis labels:
+    fig.update_layout(xaxis_title=col1_pretty)
+    fig.update_layout(yaxis_title='Number of regions')
+    fig.update_layout(xaxis2_title=col2_pretty)
     fig.update_layout(yaxis2_title='Number of regions')
     # Axis ticks to match colourbar ticks:
     fig.update_layout(xaxis=dict(

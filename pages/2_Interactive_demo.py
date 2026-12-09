@@ -21,28 +21,31 @@ page_setup()
 st.markdown('# Stroke unit demographics')
 
 container_column_select = st.container()
+# Maps:
 container_maps = st.empty()
-container_hist = st.container()
-# Inputs for overwriting default colourbars:
 with st.expander('Colour setup'):
     cols = st.columns(2)
     with cols[0]:
         container_map1_cbar_setup = st.container()
     with cols[1]:
         container_map2_cbar_setup = st.container()
+# Histogram:
+container_hist = st.container()
 with st.expander('Histogram setup'):
     cols = st.columns(2)
     with cols[0]:
         container_map1_hist_setup = st.container()
     with cols[1]:
         container_map2_hist_setup = st.container()
+# Region selection
 with st.sidebar:
     container_region_select = st.container()
     container_region_outline_setup = st.container()
-container_stats = st.container()
+# Statistics tables:
+container_scatter = st.container()
+container_stats = st.expander('Statistics')
 with container_stats:
     container_stats_map1, container_stats_map2 = st.columns(2)
-container_scatter = st.container()
 
 st.markdown('## Full data')
 with st.expander('Full data table'):
@@ -252,7 +255,14 @@ with container_maps:
             )
 
 
-# ----- Scatter -----
+# --- Histograms ---
+with container_hist:
+    plot_maps.plot_hists(df_demog, col1, col2, hist_vmin_map1, hist_vmax_map1,
+                         hist_step_size_map1, col1_pretty, hist_vmin_map2,
+                         hist_vmax_map2, hist_step_size_map2, col2_pretty)
+
+
+# --- Scatter ---
 with container_scatter:
     st.markdown('## Relation between two features')
     st.markdown('Compare the variation of two features across regions.')
@@ -287,7 +297,7 @@ with container_scatter:
                 default_column=''  # defaults to first in list.
                 )
 
-        with st.expander('Statistics'):
+        with container_stats:
             cols_scatter_stats = st.columns(3)
 
         # ----- Statistics -----
