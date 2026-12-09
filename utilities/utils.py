@@ -2,7 +2,7 @@ import numpy as np
 from itertools import product
 import pandas as pd
 from importlib_resources import files
-import stroke_outcome  # for reference dists
+# import stroke_outcome  # for reference dists
 
 
 def find_multiindex_column_names(gdf, **kwargs):

@@ -1,0 +1,16 @@
+name: streamlit_stroke_unit_demographics_raster
+channels:
+  - defaults
+dependencies:
+  - geojson
+  - matplotlib
+  - numpy
+  - pandas
+  - pip
+  - plotly
+  - statsmodels
+  - streamlit
+  - pip:
+    - cmasher
+    - kaleido>=1  # for plotly image export
+    - traybake

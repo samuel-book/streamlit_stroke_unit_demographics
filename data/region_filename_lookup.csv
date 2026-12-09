@@ -1,0 +1,8 @@
+display_name,collated_name,outline_name
+Ambulance service,ambulance_service,ambulance_service
+Closest IVT unit,closest_ivt_unit,closest_ivt_unit
+Closest MT unit,closest_mt_unit,closest_mt_unit
+Closest transfer unit for MT,closest_mt_transfer,closest_mt_transfer
+ICB (England) & LHB (Wales),icb_lhb,ICB22NM_LHB20NM
+Integrated Stroke Delivery Network (England only),isdn,ISDN
+LSOA,LSOA,--

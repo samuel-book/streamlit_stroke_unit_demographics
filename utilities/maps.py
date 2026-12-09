@@ -2,8 +2,8 @@ import streamlit as st
 import pandas as pd
 import numpy as np
 import os
-import geopandas
-from shapely.validation import make_valid  # for fixing dodgy polygons
+# import geopandas
+# from shapely.validation import make_valid  # for fixing dodgy polygons
 
 import utilities.container_inputs as inputs
 

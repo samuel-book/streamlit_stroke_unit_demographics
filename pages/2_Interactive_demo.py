@@ -1,32 +1,16 @@
-"""
-Streamlit demo of two England maps with LSOA-level colour bands.
-
-Because a long app quickly gets out of hand,
-try to keep this document to mostly direct calls to streamlit to write
-or display stuff. Use functions in other files to create and
-organise the stuff to be shown. In this example, most of the work is
-done in functions stored in files named container_(something).py
+"""Streamlit demo for maps of demographics by region.
 """
 # ----- Imports -----
 import streamlit as st
 import pandas as pd
 import numpy as np
-
-import plotly.graph_objs as go
-from plotly.subplots import make_subplots
-from utilities.maps import convert_shapely_polys_into_xy
-
-# from stroke_maps.utils import find_multiindex_column_names
-# from stroke_maps.geo import _load_geometry_stroke_units, check_scenario_level
-# from stroke_maps.catchment import Catchment
-import stroke_maps.load_data
+from traybake import convert
 
 # Custom functions:
-import utilities.maps as maps
-import utilities.plot_maps as plot_maps
-import utilities.container_inputs as inputs
 from utilities.fixed_params import page_setup
-from utilities.inputs import load_region_outlines
+import utilities.container_inputs as inputs
+import utilities.plot_maps as plot_maps
+from utilities.inputs import load_region_lookup, load_data_columns, load_data_demographics, load_data_units, load_region_outlines, load_grid_df, load_grid_dict, load_grid_bounds
 from utilities.plot_scatter import scatter_fields
 
 
@@ -37,394 +21,320 @@ page_setup()
 st.markdown('# Stroke unit demographics')
 
 container_column_select = st.container()
+# Maps:
 container_maps = st.empty()
-container_hist = st.container()
-# Inputs for overwriting default colourbars:
-with st.expander('Colour and histogram setup'):
+with st.expander('Colour setup'):
     cols = st.columns(2)
     with cols[0]:
         container_map1_cbar_setup = st.container()
     with cols[1]:
         container_map2_cbar_setup = st.container()
+# Histogram:
+container_hist = st.container()
+with st.expander('Histogram setup'):
+    cols = st.columns(2)
+    with cols[0]:
+        container_map1_hist_setup = st.container()
+    with cols[1]:
+        container_map2_hist_setup = st.container()
+# Region selection
 with st.sidebar:
     container_region_select = st.container()
     container_region_outline_setup = st.container()
-container_stats = st.container()
+# Statistics tables:
+container_scatter = st.container()
+container_stats = st.expander('Statistics')
 with container_stats:
     container_stats_map1, container_stats_map2 = st.columns(2)
-container_scatter = st.container()
 
 st.markdown('## Full data')
 with st.expander('Full data table'):
     container_data_table = st.container()
 
 
-# --- Import demographic data ---
-# Pick the region type to plot:
-region_type_dict = {
-    'Ambulance service': 'ambulance_service',
-    'Closest IVT unit': 'closest_ivt_unit',
-    'Closest MT unit': 'closest_mt_unit',
-    'Closest transfer unit for MT': 'closest_mt_transfer',
-    'ICB (England) & LHB (Wales)': 'icb_lhb',
-    # 'Integrated Care Board (England only)': 'icb_code',
-    # 'Local Health Board (Wales only)': 'lhb',
-    'Integrated Stroke Delivery Network (England only)': 'isdn',
-    # 'Local Authority District': 'LAD22NM',
-    'LSOA': 'LSOA',
-}
+# --- Select region type ---
+df_region_lookup = load_region_lookup()
 with container_region_select:
     st.markdown('### Data selection')
-    region_type_str = st.selectbox(
-        'Group data at this level',
-        region_type_dict.keys(),
-        index=1  # index of default option
-        )
-region_type = region_type_dict[region_type_str]
+    select_label = 'Group data at this level'
+    region_display_name, region_collated_name, region_outline_name = (
+        inputs.select_region(df_region_lookup, select_label=select_label))
 
-# Import the full demographic data:
-df_demog = pd.read_csv(
-    f'./data/collated_data_regional_{region_type}.csv', index_col=0)
-# Drop missing data:
-# (this is particularly aimed at the Welsh areas when the
-# region type is ISDN, as there isn't an ISDN label for Wales.)
-df_demog = df_demog.dropna(axis='rows')
-# Convert proportions (0 -> 1) to percentages (0 -> 100)
-# to match the IMD.
-cols_prop = [c for c in df_demog if 'proportion' in c]
-df_demog[cols_prop] = df_demog[cols_prop] * 100.0
+# Which columns are available in this region's demographics data?
+cols_selectable = load_data_columns(region_collated_name)
+# cols_selectable = list(df_demog.columns)
 
-# Stroke unit info:
-df_units = stroke_maps.load_data.stroke_unit_region_lookup()
-
-if (('_ivt_' in region_type) | ('_mt_' in region_type)):
-    # The data is saved with stroke unit postcodes as the only
-    # identifier. Load in a postcode-name lookup for display.
-    cols_to_merge = ['stroke_team', 'ssnap_name']
-    df_demog = pd.merge(
-        df_units[cols_to_merge], df_demog,
-        left_index=True, right_index=True, how='right'
-        )
-
-with container_data_table:
-    st.dataframe(df_demog)
-
-if region_type == 'LSOA':
-    # Rename index to 'lsoa':
-    df_demog.index.name = 'lsoa'
-
-
-# TO DO - add text explanation of column names and how weighted means are done.
-# Working on this in the intro page.
-
-# TO DO - violins to show the scatter of all stroke units' data and then highlight some selected units.
-# Separate to main map app.
-# Could show a reference map with the regions coloured by broader region (south west vs north east e.g.)
-# and then colour all points by those reference colours. So still get some geographical info
-# but won't take the huge load time.
-
-# TO DO - print means, stds etc across all regions.
-
-# TO DO - show stroke unit locations
-
-# TO DO - stick the histograms in the same set of subplots as the maps
-# to see if the sizing lines up nicely (colourbar bands match histogram bins).
-
-
-# #################################
-# ########## USER INPUTS ##########
-# #################################
-
-cols_selectable = list(df_demog.columns)
-
+# --- Select columns to display ---
 # Set the default columns.
 col1_default = 'imd_weighted_mean'
 col2_default = 'ethnic_minority_proportion'
 
+# Select the columns to display:
+label1 = 'Data for left map'
+label2 = 'Data for right map'
 with container_column_select:
     cols = st.columns(2)
 with cols[0]:
     col1, col1_pretty = inputs.select_columns(
-        cols_selectable,
-        label='Data for left map',
-        default_column=col1_default
-        )
+        cols_selectable, label=label1, default_column=col1_default)
 with cols[1]:
     col2, col2_pretty = inputs.select_columns(
-        cols_selectable,
-        label='Data for right map',
-        default_column=col2_default
-        )
-
-# Colourmap selection
-cmap_names = [
-    'cosmic_r', 'viridis_r', 'inferno_r', 'neutral_r'
-    ]
-cmap_displays = [
-    inputs.make_colourbar_display_string(cmap_name, char_line='█', n_lines=15)
-    for cmap_name in cmap_names
-    ]
-
-col1_colour_scale_dict = inputs.lookup_colour_scale(col1, df_demog[col1])
-col2_colour_scale_dict = inputs.lookup_colour_scale(col2, df_demog[col2])
+        cols_selectable, label=label2, default_column=col2_default)
 
 
+# --- Import demographic data ---
+# Load the stroke unit info:
+df_units = load_data_units()
+# Load the full demographic data.
+# If it's the massive LSOA file, then only load the necessary columns.
+cols_to_load = ['LSOA', col1, col2] if region_collated_name == 'LSOA' else None
+df_demog = load_data_demographics(region_collated_name, df_units, cols_to_load)
+
+# Display the demographic data:
+with container_data_table:
+    st.dataframe(df_demog)
+
+
+# --- Set up colours ---
+# cmap_names = ['cosmic_r', 'viridis_r', 'inferno_r', 'neutral_r']
+cmap_names = ['iceburn_r', 'seaweed', 'fusion', 'waterlily']
 with container_map1_cbar_setup:
-    with st.form('Left map'):
-        cols = st.columns(3)
-        with cols[0]:
-            vmin_map1 = st.number_input(
-                'Minimum', value=col1_colour_scale_dict['vmin'])
-        with cols[2]:
-            vmax_map1 = st.number_input(
-                'Maximum', value=col1_colour_scale_dict['vmax'])
-        with cols[1]:
-            step_size_map1 = st.number_input(
-                'Step size', value=col1_colour_scale_dict['step_size'])
-
-        cmap_name_map1 = st.radio(
-            'Colour display for map',
-            cmap_names,
-            captions=cmap_displays,
-            key='cmap_name_map1'
-        )
-        flip_cmap1 = st.checkbox('Reverse colour scale', key='flip_map1')
-        if flip_cmap1:
-            cmap_name_map1 += '_r'
-        if cmap_name_map1.endswith('_r_r'):
-            # Remove the double reverse reverse.
-            cmap_name_map1 = cmap_name_map1[:-4]
-
-        submit_left = st.form_submit_button('Redraw left map')
-
+    cmap_name_map1 = inputs.select_cmap(cmap_names, key='map1')
 with container_map2_cbar_setup:
-    with st.form('Right map'):
-        cols = st.columns(3)
-        with cols[0]:
-            vmin_map2 = st.number_input(
-                'Minimum', value=col2_colour_scale_dict['vmin'])
-        with cols[2]:
-            vmax_map2 = st.number_input(
-                'Maximum', value=col2_colour_scale_dict['vmax'])
-        with cols[1]:
-            step_size_map2 = st.number_input(
-                'Step size', value=col2_colour_scale_dict['step_size'])
-
-        cmap_name_map2 = st.radio(
-            'Colour display for map',
-            cmap_names,
-            captions=cmap_displays,
-            key='cmap_name_map2'
-        )
-        flip_cmap2 = st.checkbox('Reverse colour scale', key='flip_map2')
-        if flip_cmap2:
-            cmap_name_map2 += '_r'
-        if cmap_name_map2.endswith('_r_r'):
-            # Remove the double reverse reverse.
-            cmap_name_map2 = cmap_name_map2[:-4]
-
-        submit_right = st.form_submit_button('Redraw right map')
+    cmap_name_map2 = inputs.select_cmap(cmap_names, key='map2')
+# Limits of the data:
+data_min_map1, data_max_map1 = df_demog[col1].describe().loc[['min', 'max']]
+data_min_map2, data_max_map2 = df_demog[col2].describe().loc[['min', 'max']]
+# User-chosen limits of the colour scales:
+with container_map1_cbar_setup:
+    vmin_map1, vmax_map1 = inputs.select_colour_lims(
+        data_min_map1, data_max_map1, key=f'{region_collated_name}_map1')
+with container_map2_cbar_setup:
+    vmin_map2, vmax_map2 = inputs.select_colour_lims(
+        data_min_map2, data_max_map2, key=f'{region_collated_name}_map2')
+# Create colour scales:
+cmap_list1 = plot_maps.make_colour_list(cmap_name_map1, vmin=vmin_map1,
+                                        vmax=vmax_map1)
+cmap_list2 = plot_maps.make_colour_list(cmap_name_map2, vmin=vmin_map2,
+                                        vmax=vmax_map2)
 
 
+# --- Set up histograms ---
+# Pick out the default min, max, and step size for the histograms
+# for the selected columns:
+col1_histogram_dict = inputs.lookup_colour_scale(col1, df_demog[col1])
+col2_histogram_dict = inputs.lookup_colour_scale(col2, df_demog[col2])
+
+with container_map1_hist_setup:
+    hist_vmin_map1, hist_vmax_map1, hist_step_size_map1 = (
+        inputs.select_histogram_steps(col1_histogram_dict, key='map1'))
+with container_map2_hist_setup:
+    hist_vmin_map2, hist_vmax_map2, hist_step_size_map2 = (
+        inputs.select_histogram_steps(col2_histogram_dict, key='map2'))
+
+# --- Set up region outlines ---
+# Have the option to draw some region outlines over the top of the
+# main data. Main data regions don't have to match the outline regions.
 # Name of the column in the geojson that labels the shapes:
 with container_region_outline_setup:
     st.markdown('### Outlines')
-    outline_name = st.selectbox(
-        'Region outlines to draw on maps',
-        ['None',
-         'Ambulance service',
-         'Closest IVT unit',
-         'Closest MT unit',
-         'Closest MT transfer',
-         'ICB (England) & LHB (Wales)',
-         'ISDN',
-         # 'LAD',
-        ]
-    )
+    # outline_name = st.selectbox(
+    #     'Region outlines to draw on maps',
+    #     ['None',
+    #      'Ambulance service',
+    #      'Closest IVT unit',
+    #      'Closest MT unit',
+    #      'Closest MT transfer',
+    #      'ICB (England) & LHB (Wales)',
+    #      'ISDN',
+    #      # 'LAD',
+    #     ]
+    # )
 
-# Display names:
-subplot_titles = [col1_pretty, col2_pretty]
-cmap_titles = subplot_titles
+    select_label = 'Region outlines to draw on maps'
+    outline_display_name, outline_collated_name, outline_outline_name = (
+        inputs.select_region(df_region_lookup, select_label=select_label,
+                             ind=0, include_lsoa=False))
 
 
-# #######################################
-# ########## MAIN CALCULATIONS ##########
-# #######################################
-# While the main calculations are happening, display a blank map.
-# Later, when the calculations are finished, replace with the actual map.
-with container_maps:
-    plot_maps.plotly_blank_maps(['', ''], n_blank=2)
-
-# ####################################
-# ########## SETUP FOR MAPS ##########
-# ####################################
-
-# The map creation step is slow for LSOA-level data.
-merge_polygons_bool = True if region_type == 'LSOA' else False
-use_discrete_cmap = True if region_type == 'LSOA' else False
-
-gdf_lhs, colour_dict_map1 = maps.create_colour_gdf(
-    df_demog[col1],
-    col1,
-    vmin_map1,
-    vmax_map1,
-    step_size_map1,
-    cmap_name=cmap_name_map1,
-    cbar_title=cmap_titles[0],
-    merge_polygons_bool=merge_polygons_bool,
-    region_type=region_type,
-    use_discrete_cmap=use_discrete_cmap
-    )
-gdf_rhs, colour_dict_map2 = maps.create_colour_gdf(
-    df_demog[col2],
-    col2,
-    vmin_map2,
-    vmax_map2,
-    step_size_map2,
-    cmap_name=cmap_name_map2,
-    cbar_title=cmap_titles[1],
-    merge_polygons_bool=merge_polygons_bool,
-    region_type=region_type,
-    use_discrete_cmap=use_discrete_cmap
-    )
-
-# ----- Region outlines -----
-if outline_name == 'None':
-    outline_names_col = None
-    gdf_catchment_lhs = None
-    gdf_catchment_rhs = None
+# --- Set up geometry for maps ---
+# Regions use polygons and LSOA use a heatmap.
+if region_collated_name != 'LSOA':
+    # Regions.
+    map_type = 'boundaries'
+    # Load in polygon geometry.
+    feature_collection_region = load_region_outlines(region_outline_name)
+    # Make a list of the region names present in the geometry...
+    list_of_regions = []
+    for i, d in enumerate(feature_collection_region['features']):
+        region_name = d['properties']['label']
+        d['id'] = region_name
+        list_of_regions.append(region_name)
+    # ... and a matching list of values for those regions.
+    list_of_values1 = df_demog.loc[list_of_regions, col1].tolist()
+    list_of_values2 = df_demog.loc[list_of_regions, col2].tolist()
 else:
-    outline_names_col, gdf_catchment_lhs, gdf_catchment_rhs = (
-        load_region_outlines(outline_name))
+    # LSOA.
+    map_type = 'heatmap'
+    # Load in grid dataframe, dictionary, and bounds in lat/long.
+    grid_df = load_grid_df()
+    grid_dict = load_grid_dict()
+    grid_bounds = load_grid_bounds()
+    # Merge the data columns into the grid dataframe.
+    grid_df = pd.merge(grid_df, df_demog.reset_index(),
+                       left_on='LSOA11NM', right_on='lsoa',
+                       how='left')
+    # Convert the grid dataframes into one grid per data column.
+    # Convert to grid containing this data:
+    arr1 = convert.convert_df_to_2darray(
+        grid_df, col1, **grid_dict)
+    arr2 = convert.convert_df_to_2darray(
+        grid_df, col2, **grid_dict)
+    # Make a trace of only the heatmap with no background or colour bar
+    # and convert it to bytes.
+    img1 = plot_maps.make_heatmap_image(arr1, grid_dict, vmin_map1, vmax_map1,
+                                        cmap_list1)
+    img2 = plot_maps.make_heatmap_image(arr2, grid_dict, vmin_map2, vmax_map2,
+                                        cmap_list2)
+    # Make a new figure with a map object and overlay the heatmap image.
 
+# Region outlines:
+if outline_display_name == 'None':
+    # Don't show any outlines.
+    feature_collection_outlines = None
+    list_of_outlines = None
+else:
+    # Load in the region outlines geometry.
+    feature_collection_outlines = load_region_outlines(outline_outline_name)
+    # Make a list of the region names present in the geometry...
+    for i, d in enumerate(feature_collection_outlines['features']):
+        region_name = d['properties']['label']
+        d['id'] = region_name
 
-# ----- Process geography for plotting -----
-# Convert gdf polygons to xy cartesian coordinates:
-gdfs_to_convert = [gdf_lhs, gdf_rhs, gdf_catchment_lhs, gdf_catchment_rhs]
-for gdf in gdfs_to_convert:
-    if gdf is None:
-        pass
-    else:
-        x_list, y_list = maps.convert_shapely_polys_into_xy(gdf)
-        gdf['x'] = x_list
-        gdf['y'] = y_list
-
-if (('_ivt_' in region_type) | ('_mt_' in region_type)):
-    # Put the stroke team names back into these gdfs.
-    cols_to_merge = ['stroke_team', 'ssnap_name']
-    gdf_lhs = pd.merge(
-        df_demog[cols_to_merge], gdf_lhs,
-        left_index=True, right_on=region_type, how='right'
-        )
-    gdf_rhs = pd.merge(
-        df_demog[cols_to_merge], gdf_rhs,
-        left_index=True, right_on=region_type, how='right'
-        )
-
-
-# ----- Swap unit postcodes for names -----
-if (('_ivt_' in region_type) | ('_mt_' in region_type)):
-    # Can't do this earlier because the df_demog to gdf lookup
-    # needs postcodes.
-    df_demog = df_demog.reset_index()
-    df_demog = df_demog.set_index('stroke_team')
-
-# ----- Maps -----
+# --- Draw maps ---
+# Setup of background map always the same.
+# Use different kwargs to do either polygon choropleth for regions
+# or grid heatmap for LSOA.
+shared_kwargs = dict(
+    map_type=map_type,
+    # Colour setup:
+    vmin_map1=vmin_map1,
+    vmax_map1=vmax_map1,
+    vmin_map2=vmin_map2,
+    vmax_map2=vmax_map2,
+    colorscale1=cmap_list1,
+    colorscale2=cmap_list2,
+    colorbar_title1=col1_pretty,
+    colorbar_title2=col2_pretty,
+    # Axis setup:
+    title=region_display_name,
+    subplot_titles=[col1_pretty, col2_pretty],
+    # Region outlines:
+    outline_name=outline_display_name,
+    fc_outlines=feature_collection_outlines,
+    # Stroke units:
+    df_units=df_units
+)
 with container_maps:
-    plot_maps.plotly_many_maps(
-        gdf_lhs,
-        gdf_rhs,
-        gdf_catchment_lhs=gdf_catchment_lhs,
-        gdf_catchment_rhs=gdf_catchment_rhs,
-        outline_names_col=outline_names_col,
-        outline_name=outline_name,
-        subplot_titles=subplot_titles,
-        colour_dict=colour_dict_map1 | {'title': subplot_titles[0]},
-        colour_diff_dict=colour_dict_map2 | {'title': subplot_titles[1]},
-        use_discrete_cmap=use_discrete_cmap
-        )
+    if map_type == 'boundaries':
+        # Boundary outlines.
+        plot_maps.plot_two_maps(
+            fc=feature_collection_region,
+            list_of_regions=list_of_regions,
+            list_of_values1=list_of_values1,
+            list_of_values2=list_of_values2,
+            **shared_kwargs
+            )
+    else:
+        # LSOA heatmaps.
+        plot_maps.plot_two_maps(
+            img1=img1,
+            img2=img2,
+            grid_bounds=grid_bounds,
+            **shared_kwargs
+            )
 
-# ----- Histogram -----
+
+# --- Histograms ---
 with container_hist:
-    plot_maps.plot_hists(
-        df_demog, col1, col2,
-        colour_dict_map1 | {'title': subplot_titles[0]},
-        colour_dict_map2 | {'title': subplot_titles[1]},
-        subplot_titles,
-        use_discrete_cmap=use_discrete_cmap
-        )
+    plot_maps.plot_hists(df_demog, col1, col2, hist_vmin_map1, hist_vmax_map1,
+                         hist_step_size_map1, col1_pretty, hist_vmin_map2,
+                         hist_vmax_map2, hist_step_size_map2, col2_pretty)
 
-# ----- Scatter -----
+
+# --- Scatter ---
 with container_scatter:
     st.markdown('## Relation between two features')
     st.markdown('Compare the variation of two features across regions.')
+    if region_collated_name == 'LSOA':
+        st.markdown('Not available for LSOA-level data.')
+    else:
+        cols_selectable = list(df_demog.columns)
+        cols_to_remove = [
+            'stroke_team', 'ssnap_name', 'closest_ivt_unit',
+            'closest_mt_transfer', 'closest_mt_unit'
+            ]
+        cols_selectable = [c for c in cols_selectable if c not in cols_to_remove]
 
-    cols_selectable = list(df_demog.columns)
-    cols_to_remove = [
-        'stroke_team', 'ssnap_name', 'closest_ivt_unit',
-        'closest_mt_transfer', 'closest_mt_unit'
-        ]
-    cols_selectable = [c for c in cols_selectable if c not in cols_to_remove]
+        cols_scatter_inputs = st.columns(3)
+        # Pick features to scatter:
+        with cols_scatter_inputs[0]:
+            x_feature_name, x_feature_display_name = inputs.select_columns(
+                cols_selectable,
+                label='Feature for x-axis',
+                default_column=col1_default
+                )
+        with cols_scatter_inputs[1]:
+            y_feature_name, y_feature_display_name = inputs.select_columns(
+                cols_selectable,
+                label='Feature for y-axis',
+                default_column=col2_default
+                )
+        with cols_scatter_inputs[2]:
+            c_feature_name, c_feature_display_name = inputs.select_columns(
+                [' None'] + cols_selectable,
+                label='Feature for colour',
+                default_column=''  # defaults to first in list.
+                )
 
-    cols_scatter_inputs = st.columns(3)
-    # Pick features to scatter:
-    with cols_scatter_inputs[0]:
-        x_feature_name, x_feature_display_name = inputs.select_columns(
-            cols_selectable,
-            label='Feature for x-axis',
-            default_column=col1_default
+        with container_stats:
+            cols_scatter_stats = st.columns(3)
+
+        # ----- Statistics -----
+        # Find means, std etc.:
+        def calculate_stats(vals):
+            s = {}
+            s['mean'] = vals.mean()
+            s['std'] = vals.std()
+            s['q1'] = vals.quantile(0.25)
+            s['median'] = vals.median()
+            s['q3'] = vals.quantile(0.75)
+
+            if int(s['median']) == s['median']:
+                s['mean'] = int(round(s['mean'], 0))
+                s['std'] = int(round(s['std'], 0))
+            return s
+
+        stats_dict_x = calculate_stats(df_demog[x_feature_name])
+        stats_dict_y = calculate_stats(df_demog[y_feature_name])
+
+        with cols_scatter_stats[0]:
+            st.write(pd.Series(stats_dict_x, name=x_feature_display_name))
+        with cols_scatter_stats[1]:
+            st.write(pd.Series(stats_dict_y, name=y_feature_display_name))
+        with cols_scatter_stats[2]:
+            if c_feature_display_name != ' None':
+                stats_dict_c = calculate_stats(df_demog[c_feature_name])
+                st.write(pd.Series(stats_dict_c, name=c_feature_display_name))
+
+        scatter_fields(
+            x_feature_name,
+            y_feature_name,
+            c_feature_name,
+            df_demog,
+            [],  # stroke_teams_selected_without_year,
+            {},  # team_colours_dict,
+            x_feature_display_name,
+            y_feature_display_name,
+            c_feature_display_name
             )
-    with cols_scatter_inputs[1]:
-        y_feature_name, y_feature_display_name = inputs.select_columns(
-            cols_selectable,
-            label='Feature for y-axis',
-            default_column=col2_default
-            )
-    with cols_scatter_inputs[2]:
-        c_feature_name, c_feature_display_name = inputs.select_columns(
-            [' None'] + cols_selectable,
-            label='Feature for colour',
-            default_column=''  # defaults to first in list.
-            )
-
-    with st.expander('Statistics'):
-        cols_scatter_stats = st.columns(3)
-
-    # ----- Statistics -----
-    # Find means, std etc.:
-    def calculate_stats(vals):
-        s = {}
-        s['mean'] = vals.mean()
-        s['std'] = vals.std()
-        s['q1'] = vals.quantile(0.25)
-        s['median'] = vals.median()
-        s['q3'] = vals.quantile(0.75)
-
-        if int(s['median']) == s['median']:
-            s['mean'] = int(round(s['mean'], 0))
-            s['std'] = int(round(s['std'], 0))
-        return s
-
-    stats_dict_x = calculate_stats(df_demog[x_feature_name])
-    stats_dict_y = calculate_stats(df_demog[y_feature_name])
-
-    with cols_scatter_stats[0]:
-        st.write(pd.Series(stats_dict_x, name=x_feature_display_name))
-    with cols_scatter_stats[1]:
-        st.write(pd.Series(stats_dict_y, name=y_feature_display_name))
-    with cols_scatter_stats[2]:
-        if c_feature_display_name != ' None':
-            stats_dict_c = calculate_stats(df_demog[c_feature_name])
-            st.write(pd.Series(stats_dict_c, name=c_feature_display_name))
-
-    scatter_fields(
-        x_feature_name,
-        y_feature_name,
-        c_feature_name,
-        df_demog,
-        [],  # stroke_teams_selected_without_year,
-        {},  # team_colours_dict,
-        x_feature_display_name,
-        y_feature_display_name,
-        c_feature_display_name
-        )
