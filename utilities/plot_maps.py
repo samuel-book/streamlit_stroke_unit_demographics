@@ -14,15 +14,9 @@ import plotly.io as pio
 # will be black only:
 pio.templates.default = 'plotly'
 # For image export:
-import kaleido
-kaleido.get_chrome_sync()
-# set explicit headless parameters for chromium (not sure if all are needed)
-pio.kaleido.scope.chromium_args = (
-    "--headless",
-    "--no-sandbox",
-    "--single-process",
-    "--disable-gpu"
-)  # tuple with chromium args
+# import kaleido
+# kaleido.get_chrome_sync()
+pio.get_chrome()
 import matplotlib.pyplot as plt  # for get_cmap
 
 from utilities.maps import convert_shapely_polys_into_xy
