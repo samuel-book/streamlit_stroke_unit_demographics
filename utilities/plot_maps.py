@@ -13,7 +13,7 @@ import plotly.io as pio
 # Make sure this is set otherwise images saved from streamlit
 # will be black only:
 pio.templates.default = 'plotly'
-
+import matplotlib.pyplot as plt  # for get_cmap
 
 from utilities.maps import convert_shapely_polys_into_xy
 
@@ -598,14 +598,14 @@ def plot_two_maps(
         vmax_map1=None,
         vmin_map2=None,
         vmax_map2=None,
-        cmap_name_map1=None,
-        cmap_name_map2=None,
         title=None,
         colorbar_title1=None,
         colorbar_title2=None,
         subplot_titles=None,
         outline_name='None',
         fc_outlines=None,
+        colorscale1=None,
+        colorscale2=None,
         ):
     """
 
@@ -630,18 +630,20 @@ def plot_two_maps(
 
     if map_type == 'boundaries':
         plot_boundaries(fig, fc, list_of_regions, list_of_values1,
-                        vmin_map1, vmax_map1, colorbar_dict, col=1)
+                        vmin_map1, vmax_map1, colorbar_dict, colorscale1,
+                        col=1)
         plot_boundaries(fig, fc, list_of_regions, list_of_values2,
-                        vmin_map2, vmax_map2, colorbar_dict2, col=2)
+                        vmin_map2, vmax_map2, colorbar_dict2,
+                        colorscale2, col=2)
     else:
         # Empty background map:
         fig.add_trace(go.Scattermap(), col=1, row=1)
         fig.add_trace(go.Scattermap(), col=2, row=1)
         # # LSOA data:
         plot_heatmap(fig, img1, grid_bounds, vmin_map1, vmax_map1,
-                     colorbar_dict, col=1, row=1)
+                     colorbar_dict, colorscale1, col=1, row=1)
         plot_heatmap(fig, img2, grid_bounds, vmin_map2, vmax_map2,
-                     colorbar_dict2, col=2, row=1)
+                     colorbar_dict2, colorscale2, col=2, row=1)
 
     if outline_name == 'None':
         pass
@@ -681,6 +683,7 @@ def plot_boundaries(
         vmin,
         vmax,
         d=None,
+        colorscale=None,
         row='all',
         col='all',
         ):
@@ -693,6 +696,7 @@ def plot_boundaries(
         zmax=vmax,
         below='road_trunk_case_noramp',
         colorbar=d,
+        colorscale=colorscale
     ), row=row, col=col)
 
 
@@ -720,7 +724,8 @@ def plot_outlines(
         ), row=row, col=col)
 
 
-def make_heatmap_image(arr_values, transform_dict, vmin=None, vmax=None):
+def make_heatmap_image(arr_values, transform_dict, vmin=None, vmax=None,
+                       colorscale=None):
     fig = go.Figure()
 
     # Draw the grid image:
@@ -734,7 +739,7 @@ def make_heatmap_image(arr_values, transform_dict, vmin=None, vmax=None):
         zmin=vmin,
         zmax=vmax,
         showscale=False,
-        # colorscale=colour_scale,
+        colorscale=colorscale,
         # hoverinfo='skip',
     ))
     fig.update_layout(
@@ -766,6 +771,7 @@ def plot_heatmap(
         vmin,
         vmax,
         colorbar_dict=None,
+        colorscale=None,
         col=None,
         row=None,
         ):
@@ -806,6 +812,7 @@ def plot_heatmap(
         zmax=vmax,
         hoverinfo='skip',
         colorbar=colorbar_dict,
+        colorscale=colorscale
     ), col=col, row=row)
 
 
@@ -831,6 +838,109 @@ def get_plotly_config():
         'toImageButtonOptions': {'height': None, 'width': None},
         }
     return plotly_config
+
+
+def make_colour_list(
+        cmap_name: str = 'viridis',
+        n_colours: int = 101,
+        remove_white: bool = False,
+        vmax: float = 1.0,
+        vmin: float = -1.0
+        ):
+    """
+    Pick out a list of rgba strings from part of a colour map.
+
+    The sanity checks here work best for diverging colour maps.
+    This function checks the relative values of vmin and vmax to
+    check whether to use: the full cmap; only the left side or only
+    the right side; or a portion of the cmap where the central value
+    of the full cmap is not the central value of the portion.
+    e.g. full cmap: █▓▒░░▒▓█, portion ▒░░▒▓██
+
+    Inputs
+    ------
+    cmap_name    - str. Name of colour map to sample. Can use any
+                   pyplot or cmasher name. Diverging cmaps work best.
+    n_colours    - int. How many colours to sample.
+    remove_white - bool. Whether to remove pure white colour from
+                   resulting list. Had some unexpected plotly
+                   behaviour with white while testing.
+    vmax         - float. Maximum value in the plotting range.
+    vmin         - float. Minimum value in the plotting range.
+
+    Returns
+    -------
+    colour_list - list. List of rgba() colour strings from the sampled
+                  portion of the cmap for cmap_name.
+    """
+    # Get colour values:
+    try:
+        # Matplotlib colourmap:
+        cmap = plt.get_cmap(cmap_name)
+    except ValueError:
+        # CMasher colourmap:
+        cmap = plt.get_cmap(f'cmr.{cmap_name}')
+
+    # Work out which part of the colour map to sample.
+    # If vmax is +ve and vmin is -ve, use both halves of the diverging
+    # colourmap. If both are +ve, use only the top half.
+    if vmin == -vmax:
+        # █▓▒░░▒▓█ Sample the full diverging colourmap.
+        bmin = 0.0
+        bmax = 1.0
+    elif np.sign(vmin) == -np.sign(vmax):
+        # vmin is -ve, vmax is +ve, but zero is not halfway.
+        if np.abs(vmax) > np.abs(vmin):
+            # ▒░░▒▓██ Use the full right-hand-side of the cmap
+            # and part of the left-hand-side.
+            bmax = 1.0
+            bmin = 0.5 * (1.0 - (np.abs(vmin) / np.abs(vmax)))
+        else:
+            # ██▓▒░░▒ Use the full left-hand-side of the cmap
+            # and part of the right-hand-side.
+            bmin = 0.0
+            bmax = 0.5 * (1.0 + (np.abs(vmax) / np.abs(vmin)))
+    elif np.sign(vmax) == 0:
+        # ██▓▓▒▒░░ Max value is zero. Use only left-hand-side of cmap.
+        bmin = 0.0
+        bmax = 0.5
+    elif np.sign(vmin) == 0:
+        # ░░▒▒▓▓██ Min value is zero. Use only right-hand-side of cmap.
+        bmin = 0.5
+        bmax = 1.0
+    elif np.sign(vmax) == -1:
+        # ██▓▓▒▒░░ Both vmin and vmax are -ve.
+        # Use the left half of the cmap:
+        bmin = 0.0
+        bmax = 0.5
+    elif np.sign(vmax) == 1:
+        # ░░▒▒▓▓██ Both vmin and vmax are +ve.
+        # Use the right half of the cmap:
+        bmin = 0.5
+        bmax = 1.0
+    else:
+        # This shouldn't happen. Use the full cmap.
+        bmin = 0.0
+        bmax = 1.0
+
+    cbands = np.linspace(bmin, bmax, n_colours)
+    colour_list = cmap(cbands)
+    # # Convert tuples to strings:
+    # Use format_float_positional to stop tiny floats being printed
+    # with scientific notation.
+    colour_list = np.array([
+        'rgba(' +
+        # ','.join([f'{np.format_float_positional(c1, precision=100)}'
+        ', '.join([f'{int(np.round(c1 * 255, 0))}'
+                  for c1 in c]) +
+        ')' for c in colour_list
+        ])
+
+    if remove_white:
+        # Plotly doesn't seem to handle white well so remove it:
+        colour_list = [c for c in colour_list if c != 'rgba(1.,1.,1.,1.)']
+
+    return colour_list
 
 
 def plot_hists(

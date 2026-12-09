@@ -352,8 +352,10 @@ def make_colourbar_display_string(cmap_name, char_line='█', n_lines=20):
 def select_colour_lims(data_vmin, data_vmax, key='map1'):
     cols = st.columns(2)
     with cols[0]:
+        st.write(f'Minimum in the data: {data_vmin}')
         vmin = st.number_input('Minimum', value=data_vmin, key=f'vmin_{key}')
     with cols[1]:
+        st.write(f'Maximum in the data: {data_vmax}')
         vmax = st.number_input('Maximum', value=data_vmax, key=f'vmax_{key}')
     return vmin, vmax
 

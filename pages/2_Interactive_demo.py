@@ -96,7 +96,8 @@ with container_data_table:
 
 
 # --- Set up colours ---
-cmap_names = ['cosmic_r', 'viridis_r', 'inferno_r', 'neutral_r']
+# cmap_names = ['cosmic_r', 'viridis_r', 'inferno_r', 'neutral_r']
+cmap_names = ['iceburn_r', 'seaweed', 'fusion', 'waterlily']
 with container_map1_cbar_setup:
     cmap_name_map1 = inputs.select_cmap(cmap_names, key='map1')
 with container_map2_cbar_setup:
@@ -107,10 +108,15 @@ data_min_map2, data_max_map2 = df_demog[col2].describe().loc[['min', 'max']]
 # User-chosen limits of the colour scales:
 with container_map1_cbar_setup:
     vmin_map1, vmax_map1 = inputs.select_colour_lims(
-        data_min_map1, data_max_map1, key='map1')
+        data_min_map1, data_max_map1, key=f'{region_collated_name}_map1')
 with container_map2_cbar_setup:
     vmin_map2, vmax_map2 = inputs.select_colour_lims(
-        data_min_map2, data_max_map2, key='map2')
+        data_min_map2, data_max_map2, key=f'{region_collated_name}_map2')
+# Create colour scales:
+cmap_list1 = plot_maps.make_colour_list(cmap_name_map1, vmin=vmin_map1,
+                                        vmax=vmax_map1)
+cmap_list2 = plot_maps.make_colour_list(cmap_name_map2, vmin=vmin_map2,
+                                        vmax=vmax_map2)
 
 
 # --- Set up histograms ---
@@ -120,11 +126,11 @@ col1_histogram_dict = inputs.lookup_colour_scale(col1, df_demog[col1])
 col2_histogram_dict = inputs.lookup_colour_scale(col2, df_demog[col2])
 
 with container_map1_hist_setup:
-    vmin_map1, vmax_map1, step_size_map1 = inputs.select_histogram_steps(
-        col1_histogram_dict, key='map1')
+    hist_vmin_map1, hist_vmax_map1, hist_step_size_map1 = (
+        inputs.select_histogram_steps(col1_histogram_dict, key='map1'))
 with container_map2_hist_setup:
-    vmin_map2, vmax_map2, step_size_map2 = inputs.select_histogram_steps(
-        col2_histogram_dict, key='map2')
+    hist_vmin_map2, hist_vmax_map2, hist_step_size_map2 = (
+        inputs.select_histogram_steps(col2_histogram_dict, key='map2'))
 
 # --- Set up region outlines ---
 # Have the option to draw some region outlines over the top of the
@@ -186,8 +192,10 @@ else:
         grid_df, col2, **grid_dict)
     # Make a trace of only the heatmap with no background or colour bar
     # and convert it to bytes.
-    img1 = plot_maps.make_heatmap_image(arr1, grid_dict, vmin_map1, vmax_map1)
-    img2 = plot_maps.make_heatmap_image(arr2, grid_dict, vmin_map2, vmax_map2)
+    img1 = plot_maps.make_heatmap_image(arr1, grid_dict, vmin_map1, vmax_map1,
+                                        cmap_list1)
+    img2 = plot_maps.make_heatmap_image(arr2, grid_dict, vmin_map2, vmax_map2,
+                                        cmap_list2)
     # Make a new figure with a map object and overlay the heatmap image.
 
 # Region outlines:
@@ -203,125 +211,121 @@ else:
         region_name = d['properties']['label']
         d['id'] = region_name
 
-
 # --- Draw maps ---
 # Setup of background map always the same.
 # Use different kwargs to do either polygon choropleth for regions
 # or grid heatmap for LSOA.
-if map_type == 'boundaries':
-    # Boundary outlines.
-    plot_maps.plot_two_maps(
-        map_type=map_type,
-        fc=feature_collection_region,
-        list_of_regions=list_of_regions,
-        list_of_values1=list_of_values1,
-        list_of_values2=list_of_values2,
-        vmin_map1=vmin_map1,
-        vmax_map1=vmax_map1,
-        vmin_map2=vmin_map2,
-        vmax_map2=vmax_map2,
-        cmap_name_map1=cmap_name_map1,
-        cmap_name_map2=cmap_name_map2,
-        title=region_display_name,
-        colorbar_title1=col1,
-        colorbar_title2=col2,
-        subplot_titles=[col1, col2],
-        outline_name=outline_display_name,
-        fc_outlines=feature_collection_outlines,
-        )
-else:
-    # LSOA heatmaps.
-    plot_maps.plot_two_maps(
-        map_type=map_type,
-        img1=img1,
-        img2=img2,
-        grid_bounds=grid_bounds,
-        vmin_map1=vmin_map1,
-        vmax_map1=vmax_map1,
-        vmin_map2=vmin_map2,
-        vmax_map2=vmax_map2,
-        cmap_name_map1=cmap_name_map1,
-        cmap_name_map2=cmap_name_map2,
-        title=region_display_name,
-        colorbar_title1=col1,
-        colorbar_title2=col2,
-        subplot_titles=[col1, col2],
-        outline_name=outline_display_name,
-        fc_outlines=feature_collection_outlines,
-        )
+shared_kwargs = dict(
+    map_type=map_type,
+    # Colour setup:
+    vmin_map1=vmin_map1,
+    vmax_map1=vmax_map1,
+    vmin_map2=vmin_map2,
+    vmax_map2=vmax_map2,
+    colorscale1=cmap_list1,
+    colorscale2=cmap_list2,
+    colorbar_title1=col1,
+    colorbar_title2=col2,
+    # Axis setup:
+    title=region_display_name,
+    subplot_titles=[col1, col2],
+    # Region outlines:
+    outline_name=outline_display_name,
+    fc_outlines=feature_collection_outlines,
+)
+with container_maps:
+    if map_type == 'boundaries':
+        # Boundary outlines.
+        plot_maps.plot_two_maps(
+            fc=feature_collection_region,
+            list_of_regions=list_of_regions,
+            list_of_values1=list_of_values1,
+            list_of_values2=list_of_values2,
+            **shared_kwargs
+            )
+    else:
+        # LSOA heatmaps.
+        plot_maps.plot_two_maps(
+            img1=img1,
+            img2=img2,
+            grid_bounds=grid_bounds,
+            **shared_kwargs
+            )
 
 
 # ----- Scatter -----
 with container_scatter:
     st.markdown('## Relation between two features')
     st.markdown('Compare the variation of two features across regions.')
+    if region_collated_name == 'LSOA':
+        st.markdown('Not available for LSOA-level data.')
+    else:
+        cols_selectable = list(df_demog.columns)
+        cols_to_remove = [
+            'stroke_team', 'ssnap_name', 'closest_ivt_unit',
+            'closest_mt_transfer', 'closest_mt_unit'
+            ]
+        cols_selectable = [c for c in cols_selectable if c not in cols_to_remove]
 
-    cols_selectable = list(df_demog.columns)
-    cols_to_remove = [
-        'stroke_team', 'ssnap_name', 'closest_ivt_unit',
-        'closest_mt_transfer', 'closest_mt_unit'
-        ]
-    cols_selectable = [c for c in cols_selectable if c not in cols_to_remove]
+        cols_scatter_inputs = st.columns(3)
+        # Pick features to scatter:
+        with cols_scatter_inputs[0]:
+            x_feature_name, x_feature_display_name = inputs.select_columns(
+                cols_selectable,
+                label='Feature for x-axis',
+                default_column=col1_default
+                )
+        with cols_scatter_inputs[1]:
+            y_feature_name, y_feature_display_name = inputs.select_columns(
+                cols_selectable,
+                label='Feature for y-axis',
+                default_column=col2_default
+                )
+        with cols_scatter_inputs[2]:
+            c_feature_name, c_feature_display_name = inputs.select_columns(
+                [' None'] + cols_selectable,
+                label='Feature for colour',
+                default_column=''  # defaults to first in list.
+                )
 
-    cols_scatter_inputs = st.columns(3)
-    # Pick features to scatter:
-    with cols_scatter_inputs[0]:
-        x_feature_name, x_feature_display_name = inputs.select_columns(
-            cols_selectable,
-            label='Feature for x-axis',
-            default_column=col1_default
+        with st.expander('Statistics'):
+            cols_scatter_stats = st.columns(3)
+
+        # ----- Statistics -----
+        # Find means, std etc.:
+        def calculate_stats(vals):
+            s = {}
+            s['mean'] = vals.mean()
+            s['std'] = vals.std()
+            s['q1'] = vals.quantile(0.25)
+            s['median'] = vals.median()
+            s['q3'] = vals.quantile(0.75)
+
+            if int(s['median']) == s['median']:
+                s['mean'] = int(round(s['mean'], 0))
+                s['std'] = int(round(s['std'], 0))
+            return s
+
+        stats_dict_x = calculate_stats(df_demog[x_feature_name])
+        stats_dict_y = calculate_stats(df_demog[y_feature_name])
+
+        with cols_scatter_stats[0]:
+            st.write(pd.Series(stats_dict_x, name=x_feature_display_name))
+        with cols_scatter_stats[1]:
+            st.write(pd.Series(stats_dict_y, name=y_feature_display_name))
+        with cols_scatter_stats[2]:
+            if c_feature_display_name != ' None':
+                stats_dict_c = calculate_stats(df_demog[c_feature_name])
+                st.write(pd.Series(stats_dict_c, name=c_feature_display_name))
+
+        scatter_fields(
+            x_feature_name,
+            y_feature_name,
+            c_feature_name,
+            df_demog,
+            [],  # stroke_teams_selected_without_year,
+            {},  # team_colours_dict,
+            x_feature_display_name,
+            y_feature_display_name,
+            c_feature_display_name
             )
-    with cols_scatter_inputs[1]:
-        y_feature_name, y_feature_display_name = inputs.select_columns(
-            cols_selectable,
-            label='Feature for y-axis',
-            default_column=col2_default
-            )
-    with cols_scatter_inputs[2]:
-        c_feature_name, c_feature_display_name = inputs.select_columns(
-            [' None'] + cols_selectable,
-            label='Feature for colour',
-            default_column=''  # defaults to first in list.
-            )
-
-    with st.expander('Statistics'):
-        cols_scatter_stats = st.columns(3)
-
-    # ----- Statistics -----
-    # Find means, std etc.:
-    def calculate_stats(vals):
-        s = {}
-        s['mean'] = vals.mean()
-        s['std'] = vals.std()
-        s['q1'] = vals.quantile(0.25)
-        s['median'] = vals.median()
-        s['q3'] = vals.quantile(0.75)
-
-        if int(s['median']) == s['median']:
-            s['mean'] = int(round(s['mean'], 0))
-            s['std'] = int(round(s['std'], 0))
-        return s
-
-    stats_dict_x = calculate_stats(df_demog[x_feature_name])
-    stats_dict_y = calculate_stats(df_demog[y_feature_name])
-
-    with cols_scatter_stats[0]:
-        st.write(pd.Series(stats_dict_x, name=x_feature_display_name))
-    with cols_scatter_stats[1]:
-        st.write(pd.Series(stats_dict_y, name=y_feature_display_name))
-    with cols_scatter_stats[2]:
-        if c_feature_display_name != ' None':
-            stats_dict_c = calculate_stats(df_demog[c_feature_name])
-            st.write(pd.Series(stats_dict_c, name=c_feature_display_name))
-
-    scatter_fields(
-        x_feature_name,
-        y_feature_name,
-        c_feature_name,
-        df_demog,
-        [],  # stroke_teams_selected_without_year,
-        {},  # team_colours_dict,
-        x_feature_display_name,
-        y_feature_display_name,
-        c_feature_display_name
-        )
