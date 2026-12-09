@@ -14,7 +14,7 @@ import plotly.io as pio
 # will be black only:
 pio.templates.default = 'plotly'
 # For image export:
-# import kaleido
+import kaleido
 # kaleido.get_chrome_sync()
 # os.system('choreo_get_chrome')
 pio.get_chrome()
