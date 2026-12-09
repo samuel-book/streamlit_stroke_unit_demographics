@@ -62,7 +62,7 @@ def load_data_demographics(region_type, df_units, cols_to_load=None):
     if names_are_postcodes:
         # The data is saved with stroke unit postcodes as the only
         # identifier. Load in a postcode-name lookup for display.
-        cols_to_merge = ['stroke_team', 'ssnap_name']
+        cols_to_merge = ['Stroke Team', 'SSNAP name']
         df_demog = pd.merge(
             df_units[cols_to_merge], df_demog,
             left_index=True, right_index=True, how='right'
@@ -73,8 +73,8 @@ def load_data_demographics(region_type, df_units, cols_to_load=None):
 
 
 def load_data_units():
-    p = os.path.join('data', 'stroke_units_regions.csv')
-    df = pd.read_csv(p, index_col='postcode')
+    p = os.path.join('data', 'stroke_hospitals_2022.csv')
+    df = pd.read_csv(p, index_col='Postcode')
     return df
 
 

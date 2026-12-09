@@ -23,7 +23,7 @@ from utilities.maps import convert_shapely_polys_into_xy
 # import stroke_maps.load_data
 
 
-def create_stroke_team_markers(df_units=None):
+def create_stroke_team_markers_old(df_units=None):
     """
     Create plotly traces for the stroke team scatter markers.
 
@@ -135,6 +135,81 @@ def create_stroke_team_markers(df_units=None):
         )
         traces[service] = trace
     return traces
+
+
+def plot_stroke_team_markers(fig, df_units, row='all', col='all'):
+    # Add markers in separate traces for the sake of legend entries.
+    # Pick out which stroke unit types are where in the gdf:
+    mask_ivt = (df_units['Use_IVT'] == 1) & (df_units['Use_MT'] == 0)
+    mask_mt = df_units['Use_MT'] == 1
+
+    # Formatting for the markers.
+    # Marker colours must not be white otherwise they don't show up
+    # against a white legend and page background.
+    format_dict = {
+        'ivt': {
+            'label': 'IVT unit',
+            'mask': mask_ivt,
+            'marker': 'circle',
+            'size': 6,
+            'colour': 'Gainsboro',
+            'scale_factor': 1.5
+        },
+        'mt': {
+            'label': 'MT unit',
+            'mask': mask_mt,
+            'marker': 'star',
+            'size': 10,
+            'colour': 'Gainsboro',
+            'scale_factor': 1.5
+        },
+    }
+
+    # Build the traces for the stroke units...
+    for service, s_dict in format_dict.items():
+        mask = s_dict['mask']
+
+        # Draw each marker twice. Once is the main marker,
+        # the other is a slightly larger marker to appear just behind it
+        # and act as a border.
+        kwargs_list = [
+            # Main markers:
+            dict(
+                marker_size=s_dict['size'],
+                marker_color=s_dict['colour'],
+                hovertemplate=(
+                    '%{customdata[0]}' +
+                    # Need the following line to remove default "trace" bit
+                    # in second "extra" box:
+                    '<extra></extra>'
+                ),
+                below='housenumber'
+            ),
+            # Black border around the marker:
+            dict(
+                marker_size=s_dict['size']*s_dict['scale_factor'],
+                marker_color='black',
+                hoverinfo='skip',
+                below='roadname_major'
+            ),
+        ]
+        # Include allowoverlap to make sure all markers are always
+        # drawn, to prevent dynamically removing markers when too
+        # closely clustered or only appearing at certain zoom levels.
+        for kwargs in kwargs_list:
+            fig.add_trace(go.Scattermap(
+                lon=df_units.loc[mask, 'long'],
+                lat=df_units.loc[mask, 'lat'],
+                mode='markers',
+                marker_allowoverlap=True,
+                marker_symbol=s_dict['marker'],
+                name=s_dict['label'],
+                customdata=np.stack(
+                    [df_units.loc[mask, 'SSNAP name']],
+                    axis=-1
+                    ),
+                **kwargs
+            ), row=row, col=col)
 
 
 def plotly_blank_maps(subplot_titles: list = None, n_blank: int = 2):
@@ -606,6 +681,7 @@ def plot_two_maps(
         fc_outlines=None,
         colorscale1=None,
         colorscale2=None,
+        df_units=None,
         ):
     """
 
@@ -657,6 +733,19 @@ def plot_two_maps(
     fig.update_layout(map_style=style, map2_style=style,
                       map_center=cent, map2_center=cent,
                       map_bounds=bounds_dict, map2_bounds=bounds_dict)
+
+    # Stroke units:
+    plot_stroke_team_markers(fig, df_units)
+    # Remove repeat legend names:
+    # (e.g. multiple sets of IVT unit, MT unit)
+    # from https://stackoverflow.com/a/62162555
+    names = set()
+    fig.for_each_trace(
+        lambda trace:
+            trace.update(showlegend=False)
+            if (trace.name in names) else names.add(trace.name))
+    # This makes sure that if multiple maps use the exact same
+    # colours and labels, the labels only appear once in the legend.
 
     fig.update_layout(
         title_text=title,

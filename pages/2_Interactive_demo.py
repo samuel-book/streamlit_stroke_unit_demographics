@@ -229,6 +229,8 @@ shared_kwargs = dict(
     # Region outlines:
     outline_name=outline_display_name,
     fc_outlines=feature_collection_outlines,
+    # Stroke units:
+    df_units=df_units
 )
 with container_maps:
     if map_type == 'boundaries':
