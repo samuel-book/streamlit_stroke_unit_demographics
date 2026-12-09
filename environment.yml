@@ -2,21 +2,15 @@ name: streamlit_stroke_unit_demographics_raster
 channels:
   - defaults
 dependencies:
-#  - geopandas>0.14.0
-#  - fiona>=1.9.0
   - geojson
   - matplotlib
   - numpy
   - pandas
   - pip
   - plotly
-#  - pyproj
-#  - pyyaml
-#  - shapely
   - statsmodels
   - streamlit
   - pip:
     - cmasher
     - kaleido>=1  # for plotly image export
-    #  - stroke-maps
     - traybake
