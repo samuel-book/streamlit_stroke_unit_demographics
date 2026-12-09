@@ -1,9 +1,9 @@
 import streamlit as st
 import pandas as pd
-import stroke_maps.load_data
 import plotly.graph_objects as go
 
 from utilities.fixed_params import page_setup
+from utilities.inputs import load_data_units
 
 page_setup()
 
@@ -53,19 +53,19 @@ cols_prop = [c for c in df_demog if 'proportion' in c]
 df_demog[cols_prop] = df_demog[cols_prop] * 100.0
 
 # Stroke unit info:
-df_units = stroke_maps.load_data.stroke_unit_region_lookup()
+df_units = load_data_units()
 
 if (('_ivt_' in region_type) | ('_mt_' in region_type)):
     # The data is saved with stroke unit postcodes as the only
     # identifier. Load in a postcode-name lookup for display.
-    cols_to_merge = ['stroke_team', 'ssnap_name']
+    cols_to_merge = ['Stroke Team', 'SSNAP name']
     df_demog = pd.merge(
         df_units[cols_to_merge], df_demog,
         left_index=True, right_index=True, how='right'
         )
     # Set the index to be unit names rather than postcodes:
     df_demog = df_demog.reset_index()
-    df_demog = df_demog.set_index('stroke_team')
+    df_demog = df_demog.set_index('Stroke Team')
 
 # Options for region(s) to highlight:
 regions_to_highlight = st.multiselect(
@@ -79,7 +79,7 @@ from utilities.fixed_params import \
     cols_abs, cols_prettier_dict, cols_prettier_reverse_dict
 cols_to_remove = [
     'closest_mt_transfer', 'closest_mt_unit', 'closest_ivt_unit',
-    'ssnap_name', 'polygon_area_km2'
+    'SSNAP name', 'polygon_area_km2'
     ]
 remove_abs_columns_bool = True
 if remove_abs_columns_bool:
@@ -174,6 +174,7 @@ for c, col in enumerate(cols_for_violin):
         yaxis2=dict(fixedrange=True)
         )
 
+    fig.update_layout(height=300, margin_t=0)
     # Turn off legend click events
     # (default is click on legend item, remove that item from the plot)
     fig.update_layout(legend_itemclick=False)
@@ -182,4 +183,4 @@ for c, col in enumerate(cols_for_violin):
     # # fig.update_layout(legend=dict(groupclick="toggleitem"))
 
     # Write to streamlit:
-    st.plotly_chart(fig, use_container_width=True, config=plotly_config)
+    st.plotly_chart(fig, width='stretch', config=plotly_config)
