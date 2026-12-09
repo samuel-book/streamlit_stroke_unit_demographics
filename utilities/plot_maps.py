@@ -16,7 +16,7 @@ pio.templates.default = 'plotly'
 # For image export:
 import kaleido
 # kaleido.get_chrome_sync()
-os.system('kaleido_get_chrome')
+os.system('choreo_get_chrome')
 # pio.get_chrome()
 kaleido.start_sync_server()
 
