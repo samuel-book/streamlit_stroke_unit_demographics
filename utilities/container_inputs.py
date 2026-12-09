@@ -273,6 +273,25 @@ def make_v_bands_str(v_bands, v_name='v'):
 
 
 def make_colourbar_display_string(cmap_name, char_line='█', n_lines=20):
+    """
+    Make a long string with LaTeX-formatted colours from a cmap.
+
+    e.g. have a string of these blocks ████████████████████ with
+    each block a different colour. Sample the colours from the
+    colour map.
+
+    Inputs
+    ------
+    cmap_name - str. Name of the plt or cmasher colour map to draw.
+    char_line - str. The line or block character to draw, e.g. █
+    n_lines   - int. How many characters to draw.
+
+    Returns
+    -------
+    line_str - str. A string of length n_lines containing the char_line
+               character in a uniform sampling of colours from
+               cmap_name.
+    """
     try:
         # Matplotlib colourmap:
         cmap = plt.get_cmap(cmap_name)

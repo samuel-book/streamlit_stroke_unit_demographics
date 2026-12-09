@@ -804,7 +804,7 @@ def plot_outlines(
             locations=[region],
             colorscale=[[0, fillcolour], [1, fillcolour]],
             marker_line_color='black',
-            marker_line_width=4.0,
+            marker_line_width=2.0,
             z=[1],  # junk data
             showscale=False,  # don't show colour bar
             name=region,
@@ -846,7 +846,7 @@ def make_heatmap_image(arr_values, transform_dict, vmin=None, vmax=None,
     fig.update_yaxes(showgrid=False, zeroline=False)
     # Convert this plotly figure into an image:
     # Upscale the image resolution to prevent blurriness on reload.
-    b = io.BytesIO(fig.to_image(format="png", scale=5))
+    b = io.BytesIO(fig.to_image(format="png", scale=3))
     b64 = base64.b64encode(b.getvalue())
     imgsource = "data:image/png;base64," + b64.decode("utf-8")
     # Don't show the fig.
