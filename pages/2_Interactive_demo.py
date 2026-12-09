@@ -77,9 +77,6 @@ with cols[0]:
 with cols[1]:
     col2, col2_pretty = inputs.select_columns(
         cols_selectable, label=label2, default_column=col2_default)
-# Display names for these columns:
-subplot_titles = [col1_pretty, col2_pretty]
-cmap_titles = subplot_titles
 
 
 # --- Import demographic data ---
@@ -224,11 +221,11 @@ shared_kwargs = dict(
     vmax_map2=vmax_map2,
     colorscale1=cmap_list1,
     colorscale2=cmap_list2,
-    colorbar_title1=col1,
-    colorbar_title2=col2,
+    colorbar_title1=col1_pretty,
+    colorbar_title2=col2_pretty,
     # Axis setup:
     title=region_display_name,
-    subplot_titles=[col1, col2],
+    subplot_titles=[col1_pretty, col2_pretty],
     # Region outlines:
     outline_name=outline_display_name,
     fc_outlines=feature_collection_outlines,
