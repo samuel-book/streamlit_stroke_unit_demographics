@@ -18,7 +18,7 @@ pio.templates.default = 'plotly'
 # kaleido.get_chrome_sync()
 # os.system('choreo_get_chrome')
 pio.get_chrome()
-# kaleido.start_sync_server()
+kaleido.start_sync_server()
 
 import matplotlib.pyplot as plt  # for get_cmap
 
