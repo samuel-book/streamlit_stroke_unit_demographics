@@ -311,7 +311,7 @@ def plotly_blank_maps(subplot_titles: list = None, n_blank: int = 2):
         }
 
     # Write to streamlit:
-    st.plotly_chart(fig, use_container_width=True, config=plotly_config)
+    st.plotly_chart(fig, width='stretch', config=plotly_config)
 
 
 def plotly_many_maps(
@@ -658,7 +658,7 @@ def plotly_many_maps(
     # Write to streamlit:
     st.plotly_chart(
         fig,
-        use_container_width=True,
+        width='stretch',
         config=plotly_config
         )
 
@@ -762,7 +762,7 @@ def plot_two_maps(
     # Write to streamlit:
     st.plotly_chart(
         fig,
-        use_container_width=True,
+        width='stretch',
         config=plotly_config
         )
 
@@ -1206,7 +1206,7 @@ def plot_hists_old(
     # Write to streamlit:
     st.plotly_chart(
         fig,
-        use_container_width=True,
+        width='stretch',
         config=plotly_config
         )
 
@@ -1360,6 +1360,6 @@ def plot_hists(
     # Write to streamlit:
     st.plotly_chart(
         fig,
-        use_container_width=True,
+        width='stretch',
         config=plotly_config
         )
