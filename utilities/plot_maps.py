@@ -14,9 +14,11 @@ import plotly.io as pio
 # will be black only:
 pio.templates.default = 'plotly'
 # For image export:
-# import kaleido
-# kaleido.get_chrome_sync()
-pio.get_chrome()
+import kaleido
+kaleido.get_chrome_sync()
+# pio.get_chrome()
+kaleido.start_sync_server()
+
 import matplotlib.pyplot as plt  # for get_cmap
 
 from utilities.maps import convert_shapely_polys_into_xy
