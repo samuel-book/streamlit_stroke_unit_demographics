@@ -13,6 +13,14 @@ import plotly.io as pio
 # Make sure this is set otherwise images saved from streamlit
 # will be black only:
 pio.templates.default = 'plotly'
+# For image export:
+# set explicit headless parameters for chromium (not sure if all are needed)
+pio.kaleido.scope.chromium_args = (
+    "--headless",
+    "--no-sandbox",
+    "--single-process",
+    "--disable-gpu"
+)  # tuple with chromium args
 import matplotlib.pyplot as plt  # for get_cmap
 
 from utilities.maps import convert_shapely_polys_into_xy
